@@ -1,0 +1,143 @@
+# Vanilla zsh configuration (no framework).
+#
+# Install:
+#   ln -sf "$PWD/vanilla/zshrc" ~/.zshrc
+# Requirement for fuzzy history search: fzf (https://github.com/junegunn/fzf)
+
+# ---------------------------------------------------------------------------
+# History
+# ---------------------------------------------------------------------------
+HISTFILE="${HISTFILE:-$HOME/.zsh_history}"
+HISTSIZE=100000
+SAVEHIST=100000
+setopt EXTENDED_HISTORY       # Save the timestamp and duration of each command.
+setopt SHARE_HISTORY          # Share history between running shells.
+setopt HIST_IGNORE_ALL_DUPS   # Remove an older duplicate when a new one is added.
+setopt HIST_IGNORE_SPACE      # Do not save commands that start with a space.
+setopt HIST_REDUCE_BLANKS     # Remove extra blanks before saving.
+setopt HIST_VERIFY            # Show a history expansion (!!) before running it.
+
+# ---------------------------------------------------------------------------
+# Shell options
+# ---------------------------------------------------------------------------
+setopt AUTO_CD                # Type a directory name to cd into it.
+setopt AUTO_PUSHD PUSHD_IGNORE_DUPS PUSHD_SILENT
+setopt INTERACTIVE_COMMENTS   # Allow comments in the interactive shell.
+setopt NO_BEEP
+
+# ---------------------------------------------------------------------------
+# Key bindings (vi mode)
+# ---------------------------------------------------------------------------
+bindkey -v
+KEYTIMEOUT=1                  # Switch to normal mode quickly after ESC.
+bindkey '^?' backward-delete-char   # Backspace works after leaving normal mode.
+bindkey '^W' backward-kill-word
+bindkey '^A' beginning-of-line
+bindkey '^E' end-of-line
+
+# ---------------------------------------------------------------------------
+# Completion
+# ---------------------------------------------------------------------------
+fpath=(~/.zsh $fpath)
+autoload -Uz compinit && compinit
+zstyle ':completion:*' menu select
+zstyle ':completion:*' matcher-list 'm:{a-zA-Z}={A-Za-z}'   # Case-insensitive.
+zstyle ':completion:*' list-colors "${(s.:.)LS_COLORS}"
+
+# ---------------------------------------------------------------------------
+# Prompt: "dir (git-branch) ❯"
+# ---------------------------------------------------------------------------
+autoload -Uz vcs_info
+zstyle ':vcs_info:*' enable git
+zstyle ':vcs_info:git:*' formats ' %F{magenta}(%b)%f'
+zstyle ':vcs_info:git:*' actionformats ' %F{magenta}(%b|%a)%f'
+precmd() { vcs_info }
+setopt PROMPT_SUBST
+PROMPT='%F{cyan}%~%f${vcs_info_msg_0_} %(?.%F{green}.%F{red})❯%f '
+
+# ---------------------------------------------------------------------------
+# Environment
+# ---------------------------------------------------------------------------
+export LANG=en_US.UTF-8
+export EDITOR=nvim
+export VISUAL=nvim
+export PAGER=less
+export LESS='-F -g -i -M -R -S -w -X -z-4'
+export REPOS=$HOME/repos
+export GOPATH=$HOME/go
+export GPG_TTY=$(tty)
+
+typeset -U path   # Keep PATH entries unique.
+path=(
+  ~/.npm-global/bin
+  $path
+  $HOME/bin
+  /usr/local/go/bin
+  $HOME/.local/bin
+  $GOPATH/bin
+  $HOME/pkg/protoc/bin
+  $HOME/.cargo/bin
+  $HOME/flutter/bin
+  $HOME/.yarn/bin
+)
+
+if [[ $OSTYPE == darwin* ]]; then
+  eval "$(/opt/homebrew/bin/brew shellenv)"
+  path=(/opt/homebrew/opt/python@3.10/bin /opt/homebrew/opt/python@3.10/libexec/bin $path)
+  path+=("/Applications/IntelliJ IDEA.app/Contents/MacOS")
+
+  export LDFLAGS="-L/opt/homebrew/opt/openblas/lib"
+  export CPPFLAGS="-I/opt/homebrew/opt/openblas/include"
+  export PKG_CONFIG_PATH="/opt/homebrew/opt/openblas/lib/pkgconfig"
+
+  if ! pgrep -x gpg-agent > /dev/null; then
+    eval "$(gpg-agent --daemon)"
+  fi
+else
+  path=(/opt/pycharm-professional/bin $path)
+  alias pbcopy='wl-copy'
+
+  export SSH_AUTH_SOCK="$XDG_RUNTIME_DIR/ssh-agent.socket"
+  (( $+commands[keychain] )) && eval "$(keychain --eval --quiet id_ed25519)"
+fi
+
+# ---------------------------------------------------------------------------
+# Tools
+# ---------------------------------------------------------------------------
+(( $+commands[direnv] )) && eval "$(direnv hook zsh)"
+(( $+commands[fnm] ))    && eval "$(fnm env --use-on-cd --version-file-strategy=local --resolve-engines)"
+
+# ---------------------------------------------------------------------------
+# Fuzzy history search (fzf)
+#   Ctrl-R: fuzzy search history
+#   Ctrl-T: fuzzy search files
+#   Alt-C : fuzzy cd into a directory
+# ---------------------------------------------------------------------------
+export FZF_DEFAULT_COMMAND='fd --type f --hidden --follow --exclude .git'
+export FZF_CTRL_T_COMMAND="$FZF_DEFAULT_COMMAND"
+if (( $+commands[fzf] )); then
+  if fzf --zsh > /dev/null 2>&1; then
+    source <(fzf --zsh)        # fzf 0.48 or newer.
+  else
+    # Older fzf: source the key bindings shipped with the package.
+    for f in /usr/share/fzf/key-bindings.zsh \
+             /usr/share/doc/fzf/examples/key-bindings.zsh \
+             /opt/homebrew/opt/fzf/shell/key-bindings.zsh \
+             ~/.fzf/shell/key-bindings.zsh; do
+      [[ -r $f ]] && { source "$f"; break; }
+    done
+  fi
+fi
+
+# ---------------------------------------------------------------------------
+# Aliases
+# ---------------------------------------------------------------------------
+alias ls='ls --color=auto'
+alias ll='ls -l'
+alias la='ls -la'
+alias cl='column -s, -t'
+alias nvimdiff='nvim -d'
+alias z='zellij'
+alias t="$HOME/repos/me/arch/scripts/deepl.sh"
+alias tk="$HOME/repos/me/arch/scripts/deepl.sh ko"
+alias te="$HOME/repos/me/arch/scripts/deepl.sh en"
